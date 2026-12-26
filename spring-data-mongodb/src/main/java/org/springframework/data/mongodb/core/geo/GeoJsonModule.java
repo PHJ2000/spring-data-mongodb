@@ -43,6 +43,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
  * @author Christoph Strobl
  * @author Oliver Gierke
  * @author Mark Paluch
+ * @author 박재홍
  * @since 1.7
  */
 public class GeoJsonModule extends SimpleModule {
@@ -217,6 +218,24 @@ public class GeoJsonModule extends SimpleModule {
 		protected GeoJsonLineString toLineString(ArrayNode node) {
 			return new GeoJsonLineString(toPoints(node));
 		}
+
+		protected @Nullable GeoJsonPolygon toPolygon(JsonNode rings) {
+
+			if (rings.isEmpty()) {
+				return null;
+			}
+
+			List<Point> exteriorRing = toPoints((ArrayNode) rings.get(0));
+			if (rings.size() == 1) {
+				return new GeoJsonPolygon(exteriorRing);
+			}
+
+			List<GeoJsonLineString> innerRings = new ArrayList<>(rings.size() - 1);
+			for (int i = 1; i < rings.size(); i++) {
+				innerRings.add(toLineString((ArrayNode) rings.get(i)));
+			}
+			return GeoJsonPolygon.fromRings(exteriorRing, innerRings);
+		}
 	}
 
 	/**
@@ -346,14 +365,7 @@ public class GeoJsonModule extends SimpleModule {
 		@Nullable
 		@Override
 		protected GeoJsonPolygon doDeserialize(ArrayNode coordinates) {
-
-			for (JsonNode ring : coordinates) {
-
-				// currently we do not support holes in polygons.
-				return new GeoJsonPolygon(toPoints((ArrayNode) ring));
-			}
-
-			return null;
+			return toPolygon(coordinates);
 		}
 	}
 
@@ -381,15 +393,16 @@ public class GeoJsonModule extends SimpleModule {
 		@Override
 		protected GeoJsonMultiPolygon doDeserialize(ArrayNode coordinates) {
 
-			List<GeoJsonPolygon> polygones = new ArrayList<>(coordinates.size());
+			List<GeoJsonPolygon> polygons = new ArrayList<>(coordinates.size());
 
-			for (JsonNode polygon : coordinates) {
-				for (JsonNode ring : polygon) {
-					polygones.add(new GeoJsonPolygon(toPoints((ArrayNode) ring)));
+			for (JsonNode rings : coordinates) {
+				GeoJsonPolygon polygon = toPolygon(rings);
+				if (polygon != null) {
+					polygons.add(polygon);
 				}
 			}
 
-			return new GeoJsonMultiPolygon(polygones);
+			return new GeoJsonMultiPolygon(polygons);
 		}
 	}
 }

@@ -31,6 +31,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * @author Christoph Strobl
+ * @author 박재홍
  */
 public class GeoJsonModuleUnitTests {
 
@@ -91,23 +92,43 @@ public class GeoJsonModuleUnitTests {
 				Arrays.asList(new Point(100, 0), new Point(101, 0), new Point(101, 1), new Point(100, 1), new Point(100, 0))));
 	}
 
-	@Test // DATAMONGO-1181
+	@Test // GH-4586
+	void preservesMultipleInnerRingsWhenReadingPolygon() throws IOException {
+
+		String json = """
+				{ "type": "Polygon", "coordinates": [
+				  [[0.0, 0.0], [6.0, 0.0], [6.0, 6.0], [0.0, 6.0], [0.0, 0.0]],
+				  [[1.0, 1.0], [1.0, 2.0], [2.0, 2.0], [2.0, 1.0], [1.0, 1.0]],
+				  [[3.0, 3.0], [3.0, 4.0], [4.0, 4.0], [4.0, 3.0], [3.0, 3.0]]
+				]}
+				""";
+
+		mapper.registerModule(GeoJsonModule.serializers());
+		GeoJsonPolygon polygon = mapper.readValue(json, GeoJsonPolygon.class);
+
+		assertThat(polygon.getCoordinates()).hasSize(3);
+		assertThat(mapper.readTree(mapper.writeValueAsString(polygon))).isEqualTo(mapper.readTree(json));
+	}
+
+	@Test // DATAMONGO-1181, GH-4586
 	public void shouldDeserializeGeoJsonMultiPolygonCorrectly()
 			throws JsonParseException, JsonMappingException, IOException {
 
-		String json = "{ \"type\": \"Polygon\", \"coordinates\": ["
+		String json = "{ \"type\": \"MultiPolygon\", \"coordinates\": ["
 				+ "[[[102.0, 2.0], [103.0, 2.0], [103.0, 3.0], [102.0, 3.0], [102.0, 2.0]]],"
 				+ "[[[100.0, 0.0], [101.0, 0.0], [101.0, 1.0], [100.0, 1.0], [100.0, 0.0]],"
-				+ "[[100.2, 0.2], [100.8, 0.2], [100.8, 0.8], [100.2, 0.8], [100.2, 0.2]]]"//
+				+ "[[100.2, 0.2], [100.2, 0.8], [100.8, 0.8], [100.8, 0.2], [100.2, 0.2]]]"//
 				+ "]}";
 
-		assertThat(mapper.readValue(json, GeoJsonMultiPolygon.class)).isEqualTo(new GeoJsonMultiPolygon(Arrays.asList(
+		mapper.registerModule(GeoJsonModule.serializers());
+		GeoJsonMultiPolygon result = mapper.readValue(json, GeoJsonMultiPolygon.class);
+
+		assertThat(result).isEqualTo(new GeoJsonMultiPolygon(Arrays.asList(
 				new GeoJsonPolygon(Arrays.asList(new Point(102, 2), new Point(103, 2), new Point(103, 3), new Point(102, 3),
 						new Point(102, 2))),
 				new GeoJsonPolygon(Arrays.asList(new Point(100, 0), new Point(101, 0), new Point(101, 1), new Point(100, 1),
-						new Point(100, 0))),
-				new GeoJsonPolygon(Arrays.asList(new Point(100.2, 0.2), new Point(100.8, 0.2), new Point(100.8, 0.8),
-						new Point(100.2, 0.8), new Point(100.2, 0.2))))));
-
+						new Point(100, 0))).withInnerRing(new Point(100.2, 0.2), new Point(100.2, 0.8), new Point(100.8, 0.8),
+								new Point(100.8, 0.2), new Point(100.2, 0.2)))));
+		assertThat(mapper.readTree(mapper.writeValueAsString(result))).isEqualTo(mapper.readTree(json));
 	}
 }

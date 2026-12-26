@@ -34,6 +34,7 @@ import org.springframework.util.ObjectUtils;
  *
  * @author Christoph Strobl
  * @author Mark Paluch
+ * @author 박재홍
  * @since 1.7
  * @see <a href="https://geojson.org/geojson-spec.html#polygon">https://geojson.org/geojson-spec.html#polygon</a>
  */
@@ -68,6 +69,13 @@ public class GeoJsonPolygon extends Polygon implements GeoJson<List<GeoJsonLineS
 
 		this.coordinates = new ArrayList<>(1);
 		this.coordinates.add(new GeoJsonLineString(points));
+	}
+
+	static GeoJsonPolygon fromRings(List<Point> exteriorRing, List<GeoJsonLineString> innerRings) {
+
+		GeoJsonPolygon polygon = new GeoJsonPolygon(exteriorRing);
+		polygon.coordinates.addAll(innerRings);
+		return polygon;
 	}
 
 	/**
